@@ -623,6 +623,7 @@ struct MonochromeSpriteVertexOutput {
   float2 tile_position;
   float4 color [[flat]];
   float4 clip_distance;
+  float4 turned_distance;
 };
 
 struct MonochromeSpriteFragmentInput {
@@ -630,7 +631,26 @@ struct MonochromeSpriteFragmentInput {
   float2 tile_position;
   float4 color [[flat]];
   float4 clip_distance;
+  float4 turned_distance;
 };
+
+// Modified by ibis inc. (#365): how far a corner of the sprite (where it is drawn) is inside each side of the turned rectangle it is cut to (a distance is linear in the
+// position, so it is interpolated exactly); all 1 when there is no cut (a half side below zero).
+float4 distance_from_turned_clip(float2 unit_vertex, Bounds_ScaledPixels bounds, TransformationMatrix transformation, TurnedClip clip) {
+  if (clip.half_size[0] < 0.0 || clip.half_size[1] < 0.0) {
+    return float4(1.0);
+  }
+  float2 position =
+      unit_vertex * float2(bounds.size.width, bounds.size.height) +
+      float2(bounds.origin.x, bounds.origin.y);
+  float2 p = float2(0, 0);
+  p[0] = position[0] * transformation.rotation_scale[0][0] + position[1] * transformation.rotation_scale[0][1] + transformation.translation[0];
+  p[1] = position[0] * transformation.rotation_scale[1][0] + position[1] * transformation.rotation_scale[1][1] + transformation.translation[1];
+  float2 d = p - float2(clip.center[0], clip.center[1]);
+  float u = clip.turn[0] * d.x + clip.turn[1] * d.y;
+  float v = -clip.turn[1] * d.x + clip.turn[0] * d.y;
+  return float4(clip.half_size[0] + u, clip.half_size[0] - u, clip.half_size[1] + v, clip.half_size[1] - v);
+}
 
 vertex MonochromeSpriteVertexOutput monochrome_sprite_vertex(
     uint unit_vertex_id [[vertex_id]], uint sprite_id [[instance_id]],
@@ -648,18 +668,20 @@ vertex MonochromeSpriteVertexOutput monochrome_sprite_vertex(
                                                  sprite.content_mask.bounds, sprite.transformation);
   float2 tile_position = to_tile_position(unit_vertex, sprite.tile, atlas_size);
   float4 color = hsla_to_rgba(sprite.color);
+  float4 turned_distance = distance_from_turned_clip(unit_vertex, sprite.bounds, sprite.transformation, sprite.turned_clip);
   return MonochromeSpriteVertexOutput{
       device_position,
       tile_position,
       color,
-      {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w}};
+      {clip_distance.x, clip_distance.y, clip_distance.z, clip_distance.w},
+      turned_distance};
 }
 
 fragment float4 monochrome_sprite_fragment(
     MonochromeSpriteFragmentInput input [[stage_in]],
     constant MonochromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
     texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
-  if (any(input.clip_distance < float4(0.0))) {
+  if (any(input.clip_distance < float4(0.0)) || any(input.turned_distance < float4(0.0))) {
     return float4(0.0);
   }
 

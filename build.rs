@@ -63,6 +63,8 @@ mod macos_build {
             "SurfaceInputIndex".into(),
             "SurfaceBounds".into(),
             "TransformationMatrix".into(),
+            // Modified by ibis inc. (#365): the turned rectangle a monochrome sprite is cut to.
+            "TurnedClip".into(),
         ]);
         config.no_includes = true;
         config.enumeration.prefix_with_name = true;

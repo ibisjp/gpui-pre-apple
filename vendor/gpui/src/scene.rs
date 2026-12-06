@@ -716,6 +716,19 @@ pub struct MonochromeSprite {
     pub color: Hsla,
     pub tile: AtlasTile,
     pub transformation: TransformationMatrix,
+    /// The turned rectangle the sprite is cut to (in step with gpui-pre's scene; modified by ibis inc.: #365).
+    pub turned_clip: TurnedClip,
+}
+
+/// The turned rectangle a monochrome sprite is cut to (gpui-pre's `TurnedClip`: its middle, half its sides (below zero: no cut), the cosine and sine of its
+/// clockwise turn). Only its layout is read here (by cbindgen, for the Metal shader). Added by ibis inc. (#365).
+#[derive(Copy, Clone, Debug, PartialEq)]
+#[repr(C)]
+pub struct TurnedClip {
+    pub center: [f32; 2],
+    pub half_size: [f32; 2],
+    pub turn: [f32; 2],
+    pub pad: [f32; 2],
 }
 
 impl From<MonochromeSprite> for Primitive {
