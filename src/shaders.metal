@@ -801,6 +801,36 @@ float4 apply_color_transform(uint kind, thread const float *color_params, float4
   return sample;
 }
 
+// A texel of a picture with its grayscale and color transform.
+float4 transformed_texel(thread const PolychromeSprite &sprite, texture2d<float> atlas_texture, int2 texel) {
+  float4 c = atlas_texture.read(uint2(texel));
+  if (sprite.grayscale) {
+    float g = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    c = float4(g, g, g, c.a);
+  }
+  return apply_color_transform(sprite.color_kind, sprite.color_params, c);
+}
+
+// The opacity of a color made transparent (kinds 2 and 5: a color cleared, a matrix with an opacity from the color) is worked out on each of the four texels before they are blended, as Office clears the picture's own pixels before it is scaled: blended first, the cleared color's neighbours mixed with it made a fringe of colors that are not cleared (ibis #365; modified by ibis inc.).
+// The four texels' colors are weighted by their opacity (premultiplied) and by the bilinear weights of `uv`, inside the tile.
+float4 transformed_bilinear(thread const PolychromeSprite &sprite, texture2d<float> atlas_texture, float2 uv, float2 atlas_size) {
+  int2 lo = int2(sprite.tile.bounds.origin.x, sprite.tile.bounds.origin.y);
+  int2 hi = lo + max(int2(sprite.tile.bounds.size.width, sprite.tile.bounds.size.height), int2(1, 1)) - int2(1, 1);
+  float2 p = uv * atlas_size - 0.5;
+  float2 base = floor(p);
+  float2 f = p - base;
+  int2 i0 = int2(base);
+  float4 sum = float4(0.0);
+  for (int dy = 0; dy < 2; dy++) {
+    for (int dx = 0; dx < 2; dx++) {
+      float4 c = transformed_texel(sprite, atlas_texture, clamp(i0 + int2(dx, dy), lo, hi));
+      float w = (dx == 0 ? 1.0 - f.x : f.x) * (dy == 0 ? 1.0 - f.y : f.y);
+      sum += float4(c.rgb * c.a, c.a) * w;
+    }
+  }
+  return sum.a > 1e-6 ? float4(sum.rgb / sum.a, sum.a) : float4(0.0);
+}
+
 fragment float4 polychrome_sprite_fragment(
     PolychromeSpriteFragmentInput input [[stage_in]],
     constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
@@ -899,6 +929,9 @@ fragment float4 polychrome_sprite_fragment(
     color.b = grayscale;
   }
   color = apply_color_transform(sprite.color_kind, sprite.color_params, color);
+  if (sprite.color_kind == 2 || sprite.color_kind == 5) {
+    color = transformed_bilinear(sprite, atlas_texture, clamp(input.tile_position, tile_min, max(tile_min, tile_max)), atlas_size);
+  }
   color.a *= sprite.opacity * saturate(0.5 - distance) * soft_alpha;
   return color;
 }
