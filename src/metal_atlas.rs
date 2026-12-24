@@ -378,6 +378,22 @@ mod tests {
         let _texture = atlas.metal_texture(tile_a2.texture_id).expect("the texture of a tile that is there");
     }
 
+    /// K0414 (modified by ibis inc.): the texture of a picture taken out of the atlas is not found, and noted: the renderer leaves its sprites out.
+    #[test]
+    fn test_a_texture_that_is_not_there_is_not_found() {
+        let Some(atlas) = create_atlas() else {
+            return;
+        };
+        let size = Size { width: DevicePixels(300), height: DevicePixels(200) };
+        let tile = insert_tile(&atlas, make_image_key(1, 0), size);
+        assert!(atlas.metal_texture(tile.texture_id).is_some());
+        let before = gpui::gpu_memory::missing_textures();
+        atlas.remove(&make_image_key(1, 0));
+        assert!(atlas.metal_texture(tile.texture_id).is_none());
+        assert!(atlas.metal_texture(AtlasTextureId { index: 999, kind: AtlasTextureKind::Polychrome }).is_none());
+        assert_eq!(gpui::gpu_memory::missing_textures() - before, 2);
+    }
+
     #[test]
     fn test_remove_deallocates_tile_space_for_reuse() {
         let Some(atlas) = create_atlas() else {
@@ -388,9 +404,10 @@ mod tests {
             width: DevicePixels(64),
             height: DevicePixels(64),
         };
+        // (Not more than 128 px: a bigger picture has its own texture, K0120.)
         let big = Size {
-            width: DevicePixels(700),
-            height: DevicePixels(700),
+            width: DevicePixels(100),
+            height: DevicePixels(100),
         };
 
         let keeper_key = make_image_key(1, 0);
