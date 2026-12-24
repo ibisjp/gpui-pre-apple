@@ -1,3 +1,4 @@
+// Modified by ibis inc. for ibisOffice (2026-12-24, ibisOffice 0.8.13 ended while zooming a presentation of pictures): a texture the scene names and the atlas has not is left out of the frame (`gpui::gpu_memory::note_missing_texture`), not a panic.
 // Modified by ibis inc. for ibisOffice (2026-11-08): offscreen passes and textured quads (a texture drawn through a 4x4 transform).
 // Modified by ibis inc. for ibisOffice (2026-12-03): `#![allow(deprecated)]` for the `cocoa` crate's deprecated types (moving to objc2 is a rewrite of the layer set-up: a task of its own).
 #![allow(deprecated)]
@@ -1356,7 +1357,7 @@ impl MetalRenderer {
             return;
         }
 
-        let texture = self.sprite_atlas.metal_texture(texture_id);
+        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else { return };
         let texture_size = size(
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
@@ -1410,7 +1411,7 @@ impl MetalRenderer {
             return;
         }
 
-        let texture = self.sprite_atlas.metal_texture(texture_id);
+        let Some(texture) = self.sprite_atlas.metal_texture(texture_id) else { return };
         let texture_size = size(
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
